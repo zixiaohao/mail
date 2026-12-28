@@ -285,7 +285,7 @@ class LookFramework(unittest.TestCase):
 class LookInTheApp(unittest.TestCase):
     """Run the real scripts that build the look and package the app with it."""
 
-    VERSION = "0.1.0-beta.2"
+    VERSION = "0.1.0-beta.3"
 
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
