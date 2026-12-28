@@ -197,8 +197,8 @@ fn relocate(
         source_entries.insert(insertion, entry);
         let moved = source_entries.join(", ");
         return RecipientMove {
-            source: moved.clone(),
-            target: moved,
+            source: moved.clone().into(),
+            target: moved.into(),
         };
     }
 
@@ -207,8 +207,8 @@ fn relocate(
     let insertion = insertion_index(target_index, after, target_entries.len());
     target_entries.insert(insertion, entry);
     RecipientMove {
-        source: source_entries.join(", "),
-        target: target_entries.join(", "),
+        source: source_entries.join(", ").into(),
+        target: target_entries.join(", ").into(),
     }
 }
 

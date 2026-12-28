@@ -285,7 +285,7 @@ class LookFramework(unittest.TestCase):
 class LookInTheApp(unittest.TestCase):
     """Run the real scripts that build the look and package the app with it."""
 
-    VERSION = "0.1.0-beta.3"
+    VERSION = "0.1.0-beta.2"
 
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -455,7 +455,7 @@ class LookInTheApp(unittest.TestCase):
 
     def test_a_look_of_another_version_is_not_packaged(self):
         self.assertEqual(self.build_look().returncode, 0)
-        self.stamp("0.1.0-beta.3")
+        self.stamp("0.1.0-beta.3" if self.VERSION == "0.1.0-beta.2" else "0.1.0-beta.2")
         result = self.run_script("package-ios.sh", "out", "--archive", self.archive(), "--look", "look")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("CFBundleVersion", result.stderr)
