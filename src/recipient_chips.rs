@@ -3,9 +3,10 @@
 //! so the chips always match what gets sent.
 
 use crate::recipient_field::{parse_address, recipient_entries, split_last_entry};
-use crate::{RecipientChip, RecipientChips};
+use crate::{RecipientChip, RecipientChips, RecipientDrag, RecipientDragApi, RecipientMove};
 use flectar_mail_core::link_safety::shown_email;
-use slint::{ModelRc, VecModel};
+use slint::{DataTransfer, ModelRc, VecModel};
+use std::rc::Rc;
 
 /// Answers the questions the recipient rows ask `RecipientChips`.
 pub(crate) fn install(chips: &RecipientChips<'_>) {
@@ -15,6 +16,50 @@ pub(crate) fn install(chips: &RecipientChips<'_>) {
     chips.on_commit(|committed, typed| commit(&committed, &typed).into());
     chips.on_remove(|committed, index| remove(&committed, index).into());
     chips.on_join(|committed, typed| join(&committed, &typed).into());
+    chips.on_relocate(
+        |source, target, source_index, target_index, after, same_row| {
+            relocate(
+                &source,
+                &target,
+                source_index,
+                target_index,
+                after,
+                same_row,
+            )
+        },
+    );
+}
+
+/// Keeps recipient drag payloads inside the application instead of exposing
+/// an implementation-specific string to other applications.
+pub(crate) fn install_drag_api(api: &RecipientDragApi<'_>) {
+    api.on_make_transfer(|field, index| {
+        let mut transfer = DataTransfer::default();
+        transfer.set_user_data(Rc::new(RecipientDragPayload { field, index }));
+        transfer
+    });
+    api.on_read_transfer(|transfer| {
+        match transfer
+            .user_data()
+            .and_then(|data| data.downcast::<RecipientDragPayload>().ok())
+        {
+            Some(payload) => RecipientDrag {
+                field: payload.field,
+                index: payload.index,
+                valid: (0..=2).contains(&payload.field) && payload.index >= 0,
+            },
+            None => RecipientDrag {
+                field: -1,
+                index: -1,
+                valid: false,
+            },
+        }
+    });
+}
+
+struct RecipientDragPayload {
+    field: i32,
+    index: i32,
 }
 
 /// One chip per entry, labelled with its name when it has one, and marked
@@ -115,6 +160,66 @@ fn join(committed: &str, typed: &str) -> String {
     entries.join(", ")
 }
 
+fn relocate(
+    source: &str,
+    target: &str,
+    source_index: i32,
+    target_index: i32,
+    after: bool,
+    same_row: bool,
+) -> RecipientMove {
+    let mut source_entries: Vec<String> = recipient_entries(source).map(str::to_owned).collect();
+    let Ok(source_index) = usize::try_from(source_index) else {
+        return RecipientMove {
+            source: source.into(),
+            target: target.into(),
+        };
+    };
+    if source_index >= source_entries.len() {
+        return RecipientMove {
+            source: source.into(),
+            target: target.into(),
+        };
+    }
+
+    if same_row {
+        if target_index == source_index as i32 {
+            return RecipientMove {
+                source: source.into(),
+                target: source.into(),
+            };
+        }
+        let mut insertion = insertion_index(target_index, after, source_entries.len());
+        if source_index < insertion {
+            insertion -= 1;
+        }
+        let entry = source_entries.remove(source_index);
+        source_entries.insert(insertion, entry);
+        let moved = source_entries.join(", ");
+        return RecipientMove {
+            source: moved.clone(),
+            target: moved,
+        };
+    }
+
+    let entry = source_entries.remove(source_index);
+    let mut target_entries: Vec<String> = recipient_entries(target).map(str::to_owned).collect();
+    let insertion = insertion_index(target_index, after, target_entries.len());
+    target_entries.insert(insertion, entry);
+    RecipientMove {
+        source: source_entries.join(", "),
+        target: target_entries.join(", "),
+    }
+}
+
+fn insertion_index(target_index: i32, after: bool, len: usize) -> usize {
+    if target_index < 0 {
+        return len;
+    }
+    let index = usize::try_from(target_index).unwrap_or(len);
+    (index + usize::from(after)).min(len)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -209,5 +314,48 @@ mod tests {
         assert_eq!(remove("ada@example.com", -1), "ada@example.com");
         assert_eq!(join("ada@example.com", " bo "), "ada@example.com, bo");
         assert_eq!(join("", ""), "");
+    }
+
+    #[test]
+    fn recipients_can_be_reordered_and_moved_between_fields() {
+        let moved = relocate(
+            "ada@example.com, bob@example.com, carol@example.com",
+            "",
+            0,
+            2,
+            true,
+            true,
+        );
+        assert_eq!(
+            moved.source,
+            "bob@example.com, carol@example.com, ada@example.com"
+        );
+
+        let moved = relocate(
+            "ada@example.com, bob@example.com, carol@example.com",
+            "",
+            0,
+            1,
+            true,
+            true,
+        );
+        assert_eq!(
+            moved.source,
+            "bob@example.com, ada@example.com, carol@example.com"
+        );
+
+        let moved = relocate(
+            "\"Doe, Jane\" <jane@example.com>, bob@example.com",
+            "carol@example.com",
+            0,
+            0,
+            false,
+            false,
+        );
+        assert_eq!(moved.source, "bob@example.com");
+        assert_eq!(
+            moved.target,
+            "\"Doe, Jane\" <jane@example.com>, carol@example.com"
+        );
     }
 }

@@ -28,9 +28,9 @@ slint::slint! {
     #[library_path(look) = "ui/looks/flectar"]
     import { RecipientRow } from "../ui/components/composer-controls.slint";
     import { ComposerRecipients } from "../ui/components/composer-fields.slint";
-    import { ComposeContact, RecipientChip, RecipientChips } from "../ui/models.slint";
+    import { ComposeContact, RecipientChip, RecipientChips, RecipientDrag, RecipientDragApi, RecipientMove } from "../ui/models.slint";
     import { TypeScale } from "../ui/typography.slint";
-    export { RecipientChip, RecipientChips }
+    export { RecipientChip, RecipientChips, RecipientDrag, RecipientDragApi, RecipientMove }
 
     export component RecipientHarness inherits Window {
         preferred-width: 520px;
@@ -151,8 +151,10 @@ fn show<T>(ui: &T, window: &MinimalSoftwareWindow)
 where
     T: ComponentHandle,
     for<'a> RecipientChips<'a>: slint::Global<'a, T>,
+    for<'a> RecipientDragApi<'a>: slint::Global<'a, T>,
 {
     recipient_chips::install(&ui.global::<RecipientChips>());
+    recipient_chips::install_drag_api(&ui.global::<RecipientDragApi>());
     ui.window().set_size(slint::PhysicalSize::new(520, 240));
     ui.show().unwrap();
     render(window);

@@ -1,5 +1,5 @@
 import { HorizontalBox } from "std-widgets.slint";
-import { AccountRow, ComposeContact } from "../models.slint";
+import { AccountRow, ComposeContact, RecipientChips } from "../models.slint";
 import { Avatar } from "avatar.slint";
 import { IconButton, ToolbarIconButton } from "controls.slint";
 import { ModeButton, RecipientRow } from "composer-controls.slint";
@@ -874,6 +874,47 @@ export component ComposerRecipients inherits Rectangle {
         }
     }
 
+    function move-recipient(source-field: int, source-index: int, target-field: int, target-index: int, after: bool) {
+        if source-field < 0 || source-field > 2 || target-field < 0 || target-field > 2 {
+            return;
+        }
+        let source = source-field == 0 ? root.to : source-field == 1 ? root.cc : root.bcc;
+        let target = target-field == 0 ? root.to : target-field == 1 ? root.cc : root.bcc;
+        let moved = RecipientChips.relocate(
+            source,
+            target,
+            source-index,
+            target-index,
+            after,
+            source-field == target-field
+        );
+        if source-field == target-field {
+            if source-field == 0 {
+                root.to = moved.source;
+            } else if source-field == 1 {
+                root.cc = moved.source;
+            } else {
+                root.bcc = moved.source;
+            }
+        } else {
+            if source-field == 0 {
+                root.to = moved.source;
+            } else if source-field == 1 {
+                root.cc = moved.source;
+            } else {
+                root.bcc = moved.source;
+            }
+            if target-field == 0 {
+                root.to = moved.target;
+            } else if target-field == 1 {
+                root.cc = moved.target;
+            } else {
+                root.bcc = moved.target;
+            }
+        }
+        root.suggestions-dismissed = true;
+    }
+
     // A message that already has recipients, such as a reply, a draft or
     // one moved into its own window, goes on in its body.
     function take-opening-focus() {
@@ -908,6 +949,7 @@ export component ComposerRecipients inherits Rectangle {
 
             recipient-rows := VerticalLayout {
                 to-row := RecipientRow {
+                    field-index: 0;
                     label: @tr("To");
                     placeholder-text: @tr("name@example.com");
                     right-padding: parent.width - recipient-modes.x + 8px;
@@ -924,15 +966,22 @@ export component ComposerRecipients inherits Rectangle {
                     move-suggestion(delta) => { root.move-contact-highlight(delta); }
                     accept-suggestion => { root.choose-highlighted-contact(); }
                     dismiss-suggestions => { root.suggestions-dismissed = true; }
+                    move-recipient(source-field, source-index, target-field, target-index, after) => {
+                        root.move-recipient(source-field, source-index, target-field, target-index, after);
+                    }
                 }
 
                 cc-row := RecipientRow {
+                    field-index: 1;
                     visible: root.show-cc;
                     suggestions-open: root.contact-menu-open;
                     edited(value) => { root.search-field(1, value); }
                     move-suggestion(delta) => { root.move-contact-highlight(delta); }
                     accept-suggestion => { root.choose-highlighted-contact(); }
                     dismiss-suggestions => { root.suggestions-dismissed = true; }
+                    move-recipient(source-field, source-index, target-field, target-index, after) => {
+                        root.move-recipient(source-field, source-index, target-field, target-index, after);
+                    }
                     label: @tr("Cc");
                     placeholder-text: @tr("Carbon copy");
                     text <=> root.cc;
@@ -946,12 +995,16 @@ export component ComposerRecipients inherits Rectangle {
                 }
 
                 bcc-row := RecipientRow {
+                    field-index: 2;
                     visible: root.show-bcc;
                     suggestions-open: root.contact-menu-open;
                     edited(value) => { root.search-field(2, value); }
                     move-suggestion(delta) => { root.move-contact-highlight(delta); }
                     accept-suggestion => { root.choose-highlighted-contact(); }
                     dismiss-suggestions => { root.suggestions-dismissed = true; }
+                    move-recipient(source-field, source-index, target-field, target-index, after) => {
+                        root.move-recipient(source-field, source-index, target-field, target-index, after);
+                    }
                     label: @tr("Bcc");
                     placeholder-text: @tr("Blind carbon copy");
                     text <=> root.bcc;

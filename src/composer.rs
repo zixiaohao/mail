@@ -2860,6 +2860,7 @@ impl ComposeSession {
             None => recipients,
         });
         crate::recipient_chips::install(&host.recipient_chips());
+        crate::recipient_chips::install_drag_api(&host.global());
         let weak = self.reference();
         ui.on_refresh_templates(move || {
             if let Some(session) = weak.upgrade() {
