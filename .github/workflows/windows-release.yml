@@ -21,10 +21,15 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: "3.13"
-      - name: Validate tag and package versions
+          python-version: "3.11"
+      - name: Install release preflight tools
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
+          sudo apt-get update
+          sudo apt-get install -y appstream desktop-file-utils dpkg-dev gettext
+      - name: Validate release metadata and packaging
         id: release
-        run: python3 scripts/release-metadata.py --tag "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+        run: bash scripts/check-release.sh --tag "$GITHUB_REF_NAME"
 
   windows:
     needs: metadata
