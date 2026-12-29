@@ -1,4 +1,4 @@
-import { RecipientChip, RecipientChips } from "../models.slint";
+import { RecipientChip, RecipientChips, RecipientDragApi } from "../models.slint";
 import { PopupMenu } from "popup-menu.slint";
 import { TypeScale } from "../typography.slint";
 import { AppTheme, ControlMetrics, LayoutMetrics, ThemeUtilities } from "../design-system.slint";
@@ -6,10 +6,12 @@ import { Icons } from "../look.slint";
 
 // One address in a recipient row. Clicking it asks the row for its menu, and
 // its × removes it.
-component RecipientChipView inherits Rectangle {
+component RecipientChipView inherits DragArea {
     in property <string> label;
     in property <string> shown;
     in property <bool> invalid: false;
+    in property <int> field-index: 0;
+    in property <int> chip-index: 0;
     // Chosen from the keyboard, for Backspace, Delete or Return.
     in property <bool> selected: false;
     // The row's menu is open for this chip.
@@ -21,6 +23,7 @@ component RecipientChipView inherits Rectangle {
     in property <color> chip-border;
     callback menu();
     callback remove();
+    callback dropped(int, int, bool);
 
     // The × takes the chip's end at its full height, to be easy to hit.
     private property <length> remove-width: 26px;
@@ -33,14 +36,39 @@ component RecipientChipView inherits Rectangle {
     // As wide as its name, up to 20 times the text size.
     preferred-width: min(20rem, chip-text.preferred-width + 10px + root.remove-width);
     max-width: 20rem;
-    border-radius: LayoutMetrics.corner-radius;
-    border-width: 1px;
-    border-color: root.lit ? root.lit-fill
-        : root.invalid ? AppTheme.destructive
-        : root.chip-border;
-    background: root.lit ? root.lit-fill
-        : root.invalid ? AppTheme.destructive.transparentize(0.88)
-        : root.chip-bg;
+    data: RecipientDragApi.make-transfer(root.field-index, root.chip-index);
+    allow-move: true;
+
+    drop-target := DropArea {
+        width: parent.width;
+        height: parent.height;
+        can-drop(event) => {
+            return RecipientDragApi.read-transfer(event.data).valid
+                ? DragAction.move : DragAction.none;
+        }
+        dropped(event) => {
+            let source = RecipientDragApi.read-transfer(event.data);
+            if source.valid {
+                root.dropped(source.field, source.index, event.position.x > self.width / 2);
+                return DragAction.move;
+            }
+            return DragAction.none;
+        }
+    }
+
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        border-radius: LayoutMetrics.corner-radius;
+        border-width: 1px;
+        border-color: root.lit ? root.lit-fill
+            : drop-target.has-drag ? root.focus-color
+            : root.invalid ? AppTheme.destructive
+            : root.chip-border;
+        background: root.lit ? root.lit-fill
+            : root.invalid ? AppTheme.destructive.transparentize(0.88)
+            : root.chip-bg;
+    }
 
     TouchArea {
         accessible-role: button;
@@ -132,11 +160,13 @@ export component RecipientRow inherits Rectangle {
     in property <color> chip-bg: AppTheme.control-bg;
     in property <color> chip-border: AppTheme.border;
     in property <bool> suggestions-open: false;
+    in property <int> field-index: 0;
     out property <bool> has-focus: field.has-focus;
     callback edited(string);
     callback move-suggestion(int);
     callback accept-suggestion();
     callback dismiss-suggestions();
+    callback move-recipient(int, int, int, int, bool);
 
     // The text, split into the chips' entries and the one being typed.
     private property <string> committed-text: "";
@@ -247,12 +277,31 @@ export component RecipientRow inherits Rectangle {
     }
 
     height: root.visible ? max(40px, min(flow.preferred-height, root.max-content-height) + 12px) : 0px;
-    background: root.background-color;
+    background: drop-target.has-drag
+        ? root.focus-color.transparentize(0.94)
+        : root.background-color;
 
     body-line := Text {
         visible: false;
         text: "Ag";
         font-size: TypeScale.body;
+    }
+
+    drop-target := DropArea {
+        width: parent.width;
+        height: parent.height;
+        can-drop(event) => {
+            return RecipientDragApi.read-transfer(event.data).valid
+                ? DragAction.move : DragAction.none;
+        }
+        dropped(event) => {
+            let source = RecipientDragApi.read-transfer(event.data);
+            if source.valid {
+                root.move-recipient(source.field, source.index, root.field-index, -1, true);
+                return DragAction.move;
+            }
+            return DragAction.none;
+        }
     }
 
     chip-menu := PopupMenu {
@@ -311,6 +360,8 @@ export component RecipientRow inherits Rectangle {
                 label: chip.label;
                 shown: chip.shown;
                 invalid: chip.invalid;
+                field-index: root.field-index;
+                chip-index: index;
                 selected: root.selected-chip == index;
                 menu-open: chip-menu.is-open && root.menu-chip == index;
                 text-color: root.text-color;
@@ -328,6 +379,9 @@ export component RecipientRow inherits Rectangle {
                 }
                 remove => {
                     root.remove-chip(index);
+                }
+                dropped(source-field, source-index, after) => {
+                    root.move-recipient(source-field, source-index, root.field-index, index, after);
                 }
             }
 

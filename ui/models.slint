@@ -779,6 +779,22 @@ export struct RecipientChip {
     invalid: bool,
 }
 
+export struct RecipientDrag {
+    field: int,
+    index: int,
+    valid: bool,
+}
+
+export struct RecipientMove {
+    source: string,
+    target: string,
+}
+
+export global RecipientDragApi {
+    pure callback make-transfer(int, int) -> data-transfer;
+    pure callback read-transfer(data-transfer) -> RecipientDrag;
+}
+
 // The recipient rows' text stays the list of addresses sending reads. Rust
 // answers these from it (src/recipient_chips.rs), so each chip is one of its
 // entries.
@@ -795,6 +811,9 @@ export global RecipientChips {
     pure callback remove(string, int) -> string;
     // The list with the entry being typed after it.
     pure callback join(string, string) -> string;
+    // Move one committed entry before or after another, or to the end of a
+    // row when target-index is -1.
+    pure callback relocate(string, string, int, int, bool, bool) -> RecipientMove;
 }
 
 // Mirrors flectar_mail_core::models::ContactSync.
